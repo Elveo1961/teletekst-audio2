@@ -1,55 +1,16 @@
-<!DOCTYPE html>
-<html lang="nl">
-<head>
-<meta charset="UTF-8">
-<title>Teletekst Audio STABIEL</title>
-<style>
-body { font-family: Arial; padding: 20px; }
-button { padding: 10px 15px; margin: 5px; font-size: 16px; }
-</style>
-</head>
-<body>
-
-<h2>📰 Teletekst Audio (Stabiel)</h2>
-
-<button onclick="start()">▶️ Start Nieuws</button>
-<button onclick="stop()">⏹ Stop</button>
-<button onclick="reload()">🔄 Vernieuwen</button>
-
-<p id="status">Klaar</p>
-
 <script>
 let synth = window.speechSynthesis;
 let fullText = "";
 
-// 👉 Probeer eerst direct, anders via proxy
-async function fetchWithFallback(url) {
-    try {
-        let res = await fetch(url);
-        if (!res.ok) throw new Error();
-        return await res.json();
-    } catch {
-        let proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(url);
-        let res = await fetch(proxy);
-        return await res.json();
-    }
-}
-
-function cleanText(text) {
-    return text
-        .replace(/-/g, " ")
-        .replace(/\s+/g, " ")
-        .replace(/ANP|NOS/gi, "")
-        .replace(/[0-9]{3}/g, "")
-        .trim();
-}
-
 async function fetchPage(page) {
     try {
-        let data = await fetchWithFallback(`https://teletekst-data.nos.nl/json/${page}`);
+        let res = await fetch(`https://teletekst-data.nos.nl/json/${page}`);
+        let data = await res.json();
+
         if (!data || !data.content) return "";
-        return cleanText(data.content.join(" "));
-    } catch {
+
+        return data.content.join(" ");
+    } catch (e) {
         return "";
     }
 }
@@ -62,7 +23,9 @@ async function buildBulletin() {
 
     for (let p of pages) {
         let txt = await fetchPage(p);
-        if (txt && txt.length > 80) {
+
+        // 👇 NIET te streng filteren!
+        if (txt && txt.length > 5) {
             parts.push(txt);
         }
     }
@@ -70,22 +33,19 @@ async function buildBulletin() {
     if (parts.length === 0) {
         fullText = "Er zijn momenteel geen nieuwsberichten beschikbaar.";
     } else {
-        fullText =
-            "Hier is het laatste nieuws. " +
-            parts.join(". ... ") +
-            ". Einde bulletin.";
+        fullText = "Hier is het laatste nieuws. " + parts.join(". ");
     }
 
-    document.getElementById("status").innerText = "Klaar om af te spelen";
+    document.getElementById("status").innerText =
+        "Klaar: " + parts.length + " items geladen";
 }
 
-function speak(text) {
-    let utter = new SpeechSynthesisUtterance(text);
+function speak() {
+    if (!fullText || fullText.trim().length === 0) {
+        fullText = "Er zijn geen berichten om voor te lezen.";
+    }
 
-    let voices = speechSynthesis.getVoices();
-    let nlVoice = voices.find(v => v.lang === "nl-NL");
-    if (nlVoice) utter.voice = nlVoice;
-
+    let utter = new SpeechSynthesisUtterance(fullText);
     utter.lang = "nl-NL";
     utter.rate = 0.95;
 
@@ -94,10 +54,8 @@ function speak(text) {
 }
 
 async function start() {
-    if (!fullText) {
-        await buildBulletin();
-    }
-    speak(fullText);
+    await buildBulletin();
+    speak();
 }
 
 function stop() {
@@ -108,21 +66,4 @@ async function reload() {
     fullText = "";
     await buildBulletin();
 }
-
-// 🔥 Auto-start (optioneel: zet op false als je knop wilt gebruiken)
-const AUTO_START = false;
-
-window.onload = async () => {
-    if (AUTO_START) {
-        await start();
-    }
-};
-
-// fix voor Chrome voices
-speechSynthesis.onvoiceschanged = () => {
-    speechSynthesis.getVoices();
-};
 </script>
-
-</body>
-</html>
